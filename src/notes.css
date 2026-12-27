@@ -37,3 +37,5 @@ nav { display: flex; gap: .5rem; }
 @media (prefers-reduced-motion: no-preference) {
   .card, .items li { animation: rise .4s var(--ease) backwards; }
 }
+
+form .hint { margin: -.4rem 0 1.1rem; }

@@ -1,7 +1,9 @@
 import { lessonKey } from "./lib/lesson.js";
 import { filePath, noteToFile, summaryToText } from "./lib/note.js";
-import { addUsage, usageNow } from "./lib/usage.js";
-import { DEFAULT_MODEL, MODELS, summarize, UserError } from "./lib/summarize.js";
+import { addUsage, answersToday, usageNow } from "./lib/usage.js";
+import { DEFAULT_MODEL, MODELS } from "./lib/groq.js";
+import { sleep, UserError } from "./lib/shared.js";
+import { summarize } from "./lib/summarize.js";
 
 // Web pages, and the panel running inside them, can never read the saved API key.
 chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
@@ -26,7 +28,7 @@ const openNotes = (hash = "") => chrome.tabs.create({ url: chrome.runtime.getURL
 
 async function getSettings() {
   const { settings } = await chrome.storage.local.get("settings");
-  const merged = { groqKey: "", model: DEFAULT_MODEL, saveFiles: true, ...settings };
+  const merged = { groqKey: "", geminiKey: "", model: DEFAULT_MODEL, saveFiles: true, ...settings };
   if (!MODELS[merged.model]) merged.model = DEFAULT_MODEL;
   return merged;
 }
@@ -56,7 +58,7 @@ async function writeFile(note) {
   const url = `data:text/markdown;base64,${btoa(binary)}`;
   let problem;
   for (let attempt = 0; attempt < 4; attempt++) {
-    if (attempt) await sleep(400 * attempt); // another program may be holding the file for a moment
+    if (attempt) await sleep(0.4 * attempt); // another program may be holding the file for a moment
     try {
       const id = await chrome.downloads.download({ url, filename: note.file, conflictAction: "overwrite", saveAs: false });
       problem = await downloadProblem(id);
@@ -70,15 +72,13 @@ async function writeFile(note) {
   return "Saved in the extension, but the file in Downloads was not updated. If it is open in another program, close it and edit again.";
 }
 
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-
 /** Chrome reports a download as started before the file exists, so wait for the outcome. */
 async function downloadProblem(id) {
   for (let waited = 0; waited < 15000; waited += 100) {
     const [item] = await chrome.downloads.search({ id });
     if (!item || item.state === "complete") return null;
     if (item.state === "interrupted") return item.error ?? "interrupted";
-    await sleep(100);
+    await sleep(0.1);
   }
   return "timeout";
 }
@@ -93,17 +93,18 @@ function countUsage(model, seen) {
 }
 
 async function createNote({ lesson, transcript, lastSecond }) {
-  const { groqKey, model } = await getSettings();
+  const { groqKey, geminiKey, model } = await getSettings();
   if (!groqKey) throw new UserError("Add your Groq API key once, and summaries will work from then on.", "no-key");
   // Chrome stops idle background scripts after 30 seconds; a small call keeps this one awake.
   const awake = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
   try {
-    const summary = await summarize({ apiKey: groqKey, model, lesson, transcript, onUsage: (seen) => countUsage(model, seen) });
+    const summary = await summarize({ groqKey, geminiKey, model, lesson, transcript, onUsage: countUsage });
     const now = new Date().toISOString();
     const old = await getNote(lesson.key); // names the user edited are kept when a summary is redone
     const note = { ...lesson, createdAt: now, ...old, summary: summaryToText(summary, lastSecond), updatedAt: now };
     await putNote(note);
-    return { note, warning: await writeFile(note) };
+    const warning = [summary.notice, await writeFile(note)].filter(Boolean).join(" ");
+    return { note, warning: warning || null };
   } finally {
     clearInterval(awake);
   }
@@ -128,7 +129,8 @@ const handlers = {
   usage: async () => {
     await counting;
     const { usage = {} } = await chrome.storage.local.get("usage");
-    return { usage: usageNow(usage[(await getSettings()).model], Date.now()) };
+    const { model, geminiKey } = await getSettings();
+    return { usage: usageNow(usage[model], Date.now()), backup: geminiKey ? answersToday(usage.gemini, Date.now()) : null };
   },
   delete: async ({ key }) => { await chrome.storage.local.remove(PREFIX + key); return {}; },
   open: async ({ hash }) => { await openNotes(hash); return {}; },

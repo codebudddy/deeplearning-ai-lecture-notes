@@ -21,6 +21,9 @@ export function readUsage(headers, reply) {
   };
 }
 
+/** How many answers were counted in the last 24 hours. */
+export const answersToday = (record, now) => recent(record?.entries, now).length;
+
 /** Adds one answer to a model's record. */
 export function addUsage(record = {}, seen, now) {
   const next = { ...record, entries: recent(record.entries, now) };

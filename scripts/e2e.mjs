@@ -1,5 +1,6 @@
 // Runs the built extension in real Chrome on live lessons, with Groq's answer simulated (no cost).
-// Uses a throwaway profile and download folder. Screenshots go to the folder given as an argument.
+// Uses a throwaway profile and download folder. Screenshots go to the folder given as the first argument.
+// Name checks after it to run only those.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +21,17 @@ async function until(check, what, ms = 15000) {
   throw new Error(`Timed out: ${what}${last ? ` (${last.message})` : ""}`);
 }
 
+const only = process.argv.slice(3);
+
+// Two browsers at a time: more of them slow each other down until checks time out.
+let free = 2;
+const waiting = [];
+const turn = () => (free > 0 ? void free-- : new Promise((go) => waiting.push(go)));
+const done = () => { const next = waiting.shift(); if (next) next(); else free++; };
+
 async function session(name, run) {
+  if (only.length && !only.includes(name)) return;
+  await turn();
   const dir = mkdtempSync(path.join(tmpdir(), "notes-e2e-"));
   const downloads = path.join(dir, "downloads");
   mkdirSync(path.join(dir, "profile", "Default"), { recursive: true });
@@ -56,6 +67,7 @@ async function session(name, run) {
     for (const [i, p] of (await browser.pages()).entries()) await p.screenshot({ path: path.join(shots, `fail-${name}-${i}.png`) }).catch(() => {});
   } finally {
     await browser.close();
+    done();
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   }
 }
@@ -67,11 +79,14 @@ const simulateGroq = (worker) => worker.evaluate(() => {
   globalThis.sent = [];
   globalThis.fetch = async (url, init) => {
     globalThis.sent.push({ url: String(url), auth: init.headers.authorization, body: JSON.parse(init.body) });
+    const gemini = String(url).includes("googleapis");
+    if (globalThis.tooLong && !gemini) return Response.json({ error: { message: "Request too large" } }, { status: 413, headers: { "x-ratelimit-limit-tokens": "8000" } });
     const answer = JSON.stringify({ overview: "Simulated overview of the lesson.", key_points: [
       { time: "0:02", title: "Agentic is a spectrum", explanation: "Systems can be agentic to different degrees. <img src=x onerror=alert(1)>" },
       { time: "0:49", title: "Real uses", explanation: "Examples include customer support, research and legal documents." },
       { time: "59:00", title: "Past the end", explanation: "This time does not exist, so it must not be shown." }] });
     await new Promise((r) => setTimeout(r, 600));
+    if (gemini) return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: answer }] } }], usageMetadata: { totalTokenCount: 4000 } });
     return Response.json({ usage: { total_tokens: 3500 }, choices: [{ finish_reason: "stop", message: { role: "assistant", content: answer } }] }, { headers: { "x-ratelimit-limit-tokens": "8000", "x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "96" } });
   };
 });
@@ -218,15 +233,22 @@ await Promise.all([
     await click("Open settings");
     const settings = await (await opened).page();
     await settings.waitForSelector("input[type=password]");
-    const enter = async (value) => {
-      await settings.$eval("input[type=password]", (i) => { i.value = ""; });
-      await settings.type("input[type=password]", value);
+    const enter = async (value, box = 0) => {
+      const input = (await settings.$$("input[type=password]"))[box];
+      await input.evaluate((i) => { i.value = ""; });
+      await input.type(value);
       await settings.click("form button");
     };
     const status = () => settings.$eval("form .status", (e) => e.textContent);
     await enter("gsk_fake");
     await until(async () => (await status()).startsWith("Not saved"), "bad key is refused");
     assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get("settings")).settings?.groqKey), undefined);
+    // Google's real answer to a bad Gemini key. The Groq box is emptied so only Gemini is being judged.
+    await (await settings.$("input[type=password]")).evaluate((i) => { i.value = ""; });
+    await enter("AIzaFake", 1);
+    await until(async () => (await status()) === "Not saved: Google did not accept the Gemini key. Copy it again, or create a new one.", "bad Gemini key is refused");
+    await settings.screenshot({ path: path.join(shots, "7-keys.png") });
+    await (await settings.$$("input[type=password]"))[1].evaluate((i) => { i.value = ""; });
     await settings.evaluate(() => { globalThis.fetch = async () => Response.json({ data: [] }); });
     await enter('GROQ_API_KEY="gsk_good123"');
     await until(async () => (await status()).includes("Your key works"), "good key is saved");
@@ -235,6 +257,19 @@ await Promise.all([
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await until(async () => (await text()).includes("Simulated overview"), "summary starts by itself");
     assert.equal(await worker.evaluate(() => globalThis.sent[0].auth), "Bearer gsk_good123");
+  }),
+
+  session("gemini-backup", async ({ worker, open, text, press, inPanel, page }) => {
+    await saveKey(worker, { geminiKey: "test-gemini" });
+    await simulateGroq(worker);
+    await worker.evaluate(() => { globalThis.tooLong = true; });
+    await open(`${SITE}/agentic-ai/lesson/pu5xbv/welcome!`);
+    await press();
+    await until(async () => (await text()).includes("Written by Gemini, because this lecture is too long"), "says Gemini wrote it");
+    assert.deepEqual(await worker.evaluate(() => globalThis.sent.map((r) => new URL(r.url).host)), ["api.groq.com", "generativelanguage.googleapis.com"]);
+    await until(() => inPanel((r) => r.querySelector(".meter").innerText.includes("Gemini backup on, used 1×")), "strip shows the backup");
+    await inPanel((r) => { const b = r.querySelector(".body"); b.scrollTop = b.scrollHeight; });
+    await page.screenshot({ path: path.join(shots, "8-gemini.png") });
   }),
 
   session("real-api-rejects-fake-key", async ({ worker, open, text, press }) => {

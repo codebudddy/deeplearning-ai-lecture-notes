@@ -1,5 +1,7 @@
 import "./notes.css";
-import { checkKey, cleanKey, DEFAULT_MODEL, MODELS } from "./lib/summarize.js";
+import { checkGeminiKey } from "./lib/gemini.js";
+import { checkGroqKey, DEFAULT_MODEL, MODELS } from "./lib/groq.js";
+import { cleanKey } from "./lib/shared.js";
 import { confirmButton, h, icon, noteView, send, usageMeter } from "./lib/ui.js";
 
 const main = document.getElementById("main");
@@ -83,6 +85,7 @@ async function showNotes(selected) {
 async function showSettings() {
   const { settings = {} } = await chrome.storage.local.get("settings");
   const key = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "gsk_…", value: settings.groqKey ?? "" });
+  const gemini = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Leave empty to use only Groq", value: settings.geminiKey ?? "" });
   const model = h("select", {}, Object.entries(MODELS).map(([id, name]) => h("option", { value: id }, name)));
   model.value = MODELS[settings.model] ? settings.model : DEFAULT_MODEL;
   const files = h("input", { type: "checkbox", checked: settings.saveFiles !== false });
@@ -90,21 +93,27 @@ async function showSettings() {
   main.replaceChildren(h("form", { class: "card narrow", onsubmit: async (event) => {
     event.preventDefault();
     const groqKey = key.value = cleanKey(key.value);
-    status.textContent = "Checking your key with Groq…";
-    const works = groqKey ? await checkKey(groqKey) : null;
-    if (works === false) {
-      status.textContent = "Not saved: Groq did not accept this key. Copy it again, or create a new one in the Groq Console.";
+    const geminiKey = gemini.value = cleanKey(gemini.value);
+    status.textContent = "Checking your keys…";
+    const [groqWorks, geminiWorks] = await Promise.all([groqKey ? checkGroqKey(groqKey) : null, geminiKey ? checkGeminiKey(geminiKey) : null]);
+    const refused = [groqWorks === false && "Groq did not accept the Groq key", geminiWorks === false && "Google did not accept the Gemini key"].filter(Boolean);
+    if (refused.length) {
+      status.textContent = `Not saved: ${refused.join(", and ")}. Copy it again, or create a new one.`;
       return;
     }
-    await chrome.storage.local.set({ settings: { groqKey, model: model.value, saveFiles: files.checked } });
+    await chrome.storage.local.set({ settings: { groqKey, geminiKey, model: model.value, saveFiles: files.checked } });
     if (!groqKey) status.textContent = "Saved, but summaries need a Groq API key.";
-    else status.textContent = works ? "Saved. Your key works. Go back to your lesson and the summary will start." : "Saved, but Groq could not be reached to check the key.";
+    else if (groqWorks === null || (geminiKey && geminiWorks === null)) status.textContent = "Saved, but not every key could be checked just now.";
+    else status.textContent = `Saved. ${geminiKey ? "Both keys work" : "Your key works"}. Go back to your lesson and the summary will start.`;
   } },
     h("h2", {}, "Settings"),
     h("label", {}, "Groq API key", key),
     h("p", { class: "hint" }, "Create one in the ", h("a", { class: "link", href: "https://console.groq.com/keys", target: "_blank", rel: "noopener" }, "Groq Console"),
       ". It stays in this browser, unencrypted, and is only sent to Groq. Use a separate key for this extension, and never share this browser profile or your extension with the key in it."),
-    h("label", {}, "Model", model),
+    h("label", {}, "Gemini API key (optional backup)", gemini),
+    h("p", { class: "hint" }, "Used only for lectures too long for Groq, or when your Groq allowance runs out. Create a free one in ", h("a", { class: "link", href: "https://aistudio.google.com/apikey", target: "_blank", rel: "noopener" }, "Google AI Studio"),
+      ". On Google's free tier, captions may be used to improve its products and may be read by reviewers."),
+    h("label", {}, "Groq model", model),
     h("label", { class: "check" }, files, "Also save each note as a file in Downloads/Lecture Notes"),
     h("button", {}, icon("check"), "Save settings"),
     status));
