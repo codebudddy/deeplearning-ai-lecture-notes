@@ -1,10 +1,15 @@
 import "./notes.css";
 import { checkKey, cleanKey, DEFAULT_MODEL, MODELS } from "./lib/summarize.js";
-import { confirmButton, h, icon, noteView, send } from "./lib/ui.js";
+import { confirmButton, h, icon, noteView, send, usageMeter } from "./lib/ui.js";
 
 const main = document.getElementById("main");
 let current = null;
 let query = "";
+
+const meter = usageMeter();
+document.getElementById("usage").append(meter.root);
+meter.refresh();
+chrome.storage.onChanged.addListener((changes) => { if (changes.usage || changes.settings) meter.refresh(); });
 
 async function loadNotes() {
   const all = await chrome.storage.local.get(null);

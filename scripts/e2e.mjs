@@ -72,7 +72,7 @@ const simulateGroq = (worker) => worker.evaluate(() => {
       { time: "0:49", title: "Real uses", explanation: "Examples include customer support, research and legal documents." },
       { time: "59:00", title: "Past the end", explanation: "This time does not exist, so it must not be shown." }] });
     await new Promise((r) => setTimeout(r, 600));
-    return Response.json({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: answer } }] });
+    return Response.json({ usage: { total_tokens: 3500 }, choices: [{ finish_reason: "stop", message: { role: "assistant", content: answer } }] }, { headers: { "x-ratelimit-limit-tokens": "8000", "x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "96" } });
   };
 });
 
@@ -81,10 +81,13 @@ await Promise.all([
     await open(`${SITE}/agentic-ai/lesson/pu5xbv/welcome!`);
     await press();
     await until(async () => (await text()).includes("Add your Groq API key"), "asks for a key");
+    const meter = () => inPanel((r) => { const m = r.querySelector(".meter"); return m.hidden ? null : m.innerText.replace(/\s+/g, " "); });
+    assert.equal(await meter(), null);
     await saveKey(worker);
     await simulateGroq(worker);
     await click("Try again");
     await until(async () => (await text()).includes("Simulated overview"), "summary appears");
+    await until(async () => (await meter()) === "About 196,500 of 200,000 tokens left today 96 requests left", "allowance is shown");
     await page.screenshot({ path: path.join(shots, "1-panel.png") });
 
     const sent = await worker.evaluate(() => globalThis.sent);
@@ -171,6 +174,7 @@ await Promise.all([
     assert.deepEqual(await notes.evaluate(async () => { await document.fonts.ready; const c = getComputedStyle(document.body); return [c.fontSize, c.fontFamily.includes("Montserrat"), [...document.fonts].some((f) => f.family.includes("Montserrat") && f.status === "loaded")]; }), ["16px", true, true]);
     await notes.click(".items a");
     await notes.waitForSelector(".detail .note");
+    await until(() => notes.evaluate(() => document.querySelector(".meter").innerText.includes("196,500")), "allowance on the notes page");
     await new Promise((r) => setTimeout(r, 700));
     await notes.screenshot({ path: path.join(shots, "3-notes.png") });
     const press2 = (label) => notes.evaluate((l) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === l).click(), label);

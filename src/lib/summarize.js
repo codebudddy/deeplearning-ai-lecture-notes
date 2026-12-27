@@ -1,3 +1,5 @@
+import { readUsage } from "./usage.js";
+
 const ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 
 // Both models can guarantee an answer in the exact shape of the schema below.
@@ -58,8 +60,8 @@ export class UserError extends Error {
 /** The text does not fit the account's limits in one request. */
 class TooLong extends Error {}
 
-export async function summarize({ apiKey, model, lesson, transcript }) {
-  const ask = (system, content, schema) => request({ apiKey, model, system, content, schema });
+export async function summarize({ apiKey, model, lesson, transcript, onUsage = () => {} }) {
+  const ask = (system, content, schema) => request({ apiKey, model, system, content, schema, onUsage });
   const heading = `Course: ${lesson.course}\n${lesson.chapter ? `Chapter: ${lesson.chapter}\n` : ""}Topic: ${lesson.topic}`;
 
   // Groq's free plan allows 8,000 tokens a minute. A lecture that does not fit is halved until each piece does.
@@ -83,7 +85,7 @@ export async function summarize({ apiKey, model, lesson, transcript }) {
 
 const sleep = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
 
-async function request({ apiKey, model, system, content, schema }) {
+async function request({ apiKey, model, system, content, schema, onUsage }) {
   const body = JSON.stringify({
     model,
     messages: [{ role: "system", content: system }, { role: "user", content }],
@@ -109,6 +111,7 @@ async function request({ apiKey, model, system, content, schema }) {
     }
 
     const reply = await response.json().catch(() => null);
+    onUsage(readUsage(response.headers, reply));
     if (response.ok) return readAnswer(reply);
 
     const { status } = response;

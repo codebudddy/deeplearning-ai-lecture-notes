@@ -74,6 +74,30 @@ export async function send(message) {
   return reply;
 }
 
+/** A thin strip showing what is left of today's Groq allowance. Call `refresh()` after anything that uses it. */
+export function usageMeter() {
+  const words = h("span");
+  const requests = h("span");
+  const fill = h("i");
+  const root = h("div", { class: "meter", hidden: true }, h("p", {}, words, requests), h("div", { class: "track", "aria-hidden": "true" }, fill));
+  const count = (n) => n.toLocaleString();
+
+  async function refresh() {
+    const { usage } = await send({ type: "usage" }).catch(() => ({}));
+    root.hidden = !usage;
+    if (!usage) return;
+    const { used, limit, left, requestsLeft, requestsLimit } = usage;
+    const shares = [limit && left / limit, requestsLimit && requestsLeft / requestsLimit].filter((n) => typeof n === "number");
+    const share = Math.min(1, ...shares); // whichever runs out first
+    words.textContent = limit === null ? `${count(used)} tokens used in 24 hours` : `About ${count(left)} of ${count(limit)} tokens left today`;
+    requests.textContent = requestsLeft === null ? "" : `${count(requestsLeft)} requests left`;
+    fill.style.width = `${share * 100}%`;
+    root.classList.toggle("low", share < 0.15);
+    root.title = "Counts what this extension used in the last 24 hours. Your allowance refills gradually, not at midnight. Other apps using the same Groq account are not counted.";
+  }
+  return { root, refresh };
+}
+
 /**
  * One note, for reading and editing. Typing is saved as you go; finishing also updates the file.
  * `actions` are extra buttons. Call `finish()` before showing something else.

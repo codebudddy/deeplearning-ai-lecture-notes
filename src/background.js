@@ -1,5 +1,6 @@
 import { lessonKey } from "./lib/lesson.js";
 import { filePath, noteToFile, summaryToText } from "./lib/note.js";
+import { addUsage, usageNow } from "./lib/usage.js";
 import { DEFAULT_MODEL, MODELS, summarize, UserError } from "./lib/summarize.js";
 
 // Web pages, and the panel running inside them, can never read the saved API key.
@@ -82,13 +83,22 @@ async function downloadProblem(id) {
   return "timeout";
 }
 
+// One update at a time, so two lessons being summarized together are both counted.
+let counting = Promise.resolve();
+function countUsage(model, seen) {
+  counting = counting.then(async () => {
+    const { usage = {} } = await chrome.storage.local.get("usage");
+    await chrome.storage.local.set({ usage: { ...usage, [model]: addUsage(usage[model], seen, Date.now()) } });
+  }).catch((error) => console.error("Could not record usage", error));
+}
+
 async function createNote({ lesson, transcript, lastSecond }) {
   const { groqKey, model } = await getSettings();
   if (!groqKey) throw new UserError("Add your Groq API key once, and summaries will work from then on.", "no-key");
   // Chrome stops idle background scripts after 30 seconds; a small call keeps this one awake.
   const awake = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
   try {
-    const summary = await summarize({ apiKey: groqKey, model, lesson, transcript });
+    const summary = await summarize({ apiKey: groqKey, model, lesson, transcript, onUsage: (seen) => countUsage(model, seen) });
     const now = new Date().toISOString();
     const old = await getNote(lesson.key); // names the user edited are kept when a summary is redone
     const note = { ...lesson, createdAt: now, ...old, summary: summaryToText(summary, lastSecond), updatedAt: now };
@@ -114,6 +124,11 @@ const handlers = {
     const note = { ...old, course, chapter, topic, summary, updatedAt: new Date().toISOString() };
     await putNote(note);
     return { note, warning: done ? await writeFile(note) : null };
+  },
+  usage: async () => {
+    await counting;
+    const { usage = {} } = await chrome.storage.local.get("usage");
+    return { usage: usageNow(usage[(await getSettings()).model], Date.now()) };
   },
   delete: async ({ key }) => { await chrome.storage.local.remove(PREFIX + key); return {}; },
   open: async ({ hash }) => { await openNotes(hash); return {}; },

@@ -33,12 +33,20 @@ If Chrome is set to "Ask where to save each file before downloading", it may ask
   so it can take a few minutes. A `.env` file is not used: Chrome extensions cannot read one.
 - Lessons without a video, or locked until you sign in, have no captions to summarize.
 
+## The "left today" strip
+
+Groq says how many requests are left each day, but not how many tokens. The token figure is therefore counted by
+the extension over the last 24 hours, against the free plan's 200,000 a day for each model. It is an estimate: other
+apps using the same Groq account are not counted. If Groq reports the real figure, the strip switches to it. Paid
+plans show tokens used instead. The strip appears after your first summary.
+
 ## Code
 
 | File | What it does |
 |---|---|
 | `src/lib/lesson.js` | Reads the course, chapter, topic and captions. Fix this if the site's layout changes |
 | `src/lib/summarize.js` | The prompt, the models and the call to Groq |
+| `src/lib/usage.js` | Counts what is left of the daily allowance |
 | `src/lib/note.js` | Note text, files and file names |
 | `src/background.js` | Saves notes and is the only part that uses the API key |
 | `src/content.js` | The panel over the video |

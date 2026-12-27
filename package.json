@@ -1,12 +1,12 @@
 {
   "name": "lecture-notes-extension",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test test/unit.test.mjs test/summarize.test.mjs",
+    "test": "node --test test/unit.test.mjs test/summarize.test.mjs test/usage.test.mjs",
     "test:e2e": "npm run build && node scripts/e2e.mjs"
   },
   "devDependencies": {

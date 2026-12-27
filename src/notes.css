@@ -4,7 +4,9 @@ html { color-scheme: light; font: 16px/1.5 var(--font); color: var(--ink); backg
 /* Chrome gives extension pages its own font and a 75% text size unless body sets both. */
 body { margin: 0; font: 16px/1.5 var(--font); }
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: linear-gradient(125deg, #ffe48a, #fffdf5 45%, #fff0b8); }
-header, main { max-width: 74rem; margin: 0 auto; padding: 1rem; }
+header, main, #usage { max-width: 74rem; margin: 0 auto; padding: 1rem; }
+#usage { padding-block: 0; }
+#usage .meter { padding: .75rem 1.1rem .9rem; font-size: .85rem; background: #fff; border: 1px solid var(--edge); border-radius: 1rem; box-shadow: 0 2px 8px rgb(90 65 0 / .1); }
 header { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; }
 header h1 { font-size: 1.4rem; font-weight: 700; }
 nav { display: flex; gap: .5rem; }
