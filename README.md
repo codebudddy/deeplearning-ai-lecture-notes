@@ -46,3 +46,7 @@ If Chrome is set to "Ask where to save each file before downloading", it may ask
 
 `npm test` runs the quick tests. `npm run test:e2e` tries the extension in real Chrome on live lessons, with
 Groq's answer simulated, so it costs nothing.
+
+## License
+
+[MIT](LICENSE). The Montserrat font, added when the extension is built, has its own license, the SIL Open Font License.
