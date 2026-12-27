@@ -1,0 +1,16 @@
+{
+  "name": "lecture-notes-extension",
+  "version": "0.2.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/unit.test.mjs test/summarize.test.mjs",
+    "test:e2e": "npm run build && node scripts/e2e.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/montserrat": "^6.0.1",
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.3.0"
+  }
+}
