@@ -74,7 +74,6 @@ async function showNotes(selected) {
         }, "danger"),
       ],
     });
-    if (note.file) current.say(`File: Downloads/${note.file}`);
     detail.append(h("a", { class: "button back", href: "#notes" }, icon("back"), "All notes"), current.root);
   } else {
     detail.append(h("p", { class: "hint" }, "Choose a note to read or edit it."));
@@ -88,7 +87,6 @@ async function showSettings() {
   const gemini = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Leave empty to use only Groq", value: settings.geminiKey ?? "" });
   const model = h("select", {}, Object.entries(MODELS).map(([id, name]) => h("option", { value: id }, name)));
   model.value = MODELS[settings.model] ? settings.model : DEFAULT_MODEL;
-  const files = h("input", { type: "checkbox", checked: settings.saveFiles !== false });
   const status = h("p", { class: "status", role: "status" });
   main.replaceChildren(h("form", { class: "card narrow", onsubmit: async (event) => {
     event.preventDefault();
@@ -101,7 +99,7 @@ async function showSettings() {
       status.textContent = `Not saved: ${refused.join(", and ")}. Copy it again, or create a new one.`;
       return;
     }
-    await chrome.storage.local.set({ settings: { groqKey, geminiKey, model: model.value, saveFiles: files.checked } });
+    await chrome.storage.local.set({ settings: { groqKey, geminiKey, model: model.value } });
     if (!groqKey) status.textContent = "Saved, but summaries need a Groq API key.";
     else if (groqWorks === null || (geminiKey && geminiWorks === null)) status.textContent = "Saved, but not every key could be checked just now.";
     else status.textContent = `Saved. ${geminiKey ? "Both keys work" : "Your key works"}. Go back to your lesson and the summary will start.`;
@@ -114,7 +112,6 @@ async function showSettings() {
     h("p", { class: "hint" }, "Used only for lectures too long for Groq, or when your Groq allowance runs out. Create a free one in ", h("a", { class: "link", href: "https://aistudio.google.com/apikey", target: "_blank", rel: "noopener" }, "Google AI Studio"),
       ". On Google's free tier, captions may be used to improve its products and may be read by reviewers."),
     h("label", {}, "Groq model", model),
-    h("label", { class: "check" }, files, "Also save each note as a file in Downloads/Lecture Notes"),
     h("button", {}, icon("check"), "Save settings"),
     status));
 }

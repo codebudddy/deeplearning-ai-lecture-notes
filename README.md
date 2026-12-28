@@ -15,13 +15,8 @@ After changing the code, run `npm run build` again and press the reload arrow on
 
 ## Where notes are kept
 
-- In the extension's own storage, shown on the **Notes** page. Removing the extension deletes these.
-- As files in `Downloads/Lecture Notes/<course>/<chapter>/<topic>.md`. This can be turned off in Settings.
-  The extension's copy is the main one: finishing an edit there overwrites the file, and changes made
-  directly to the file are not read back. Renaming or deleting a note leaves its file as it is.
-
-If Chrome is set to "Ask where to save each file before downloading", it may ask for every note.
-
+Only in the extension's own storage, shown on the **Notes** page. Nothing is downloaded. Removing the extension
+deletes the notes, so use **Copy** to keep one elsewhere.
 ## Good to know
 
 - The lesson's captions, course, chapter and topic are sent to Groq to write the summary, or to Google when
@@ -39,7 +34,7 @@ If Chrome is set to "Ask where to save each file before downloading", it may ask
 Groq says how many requests are left each day, but not how many tokens. The token figure is therefore counted by
 the extension over the last 24 hours, against the free plan's 200,000 a day for each model. It is an estimate: other
 apps using the same Groq account are not counted. If Groq reports the real figure, the strip switches to it. Paid
-plans show tokens used instead. The strip appears after your first summary.
+plans show tokens used instead. The strip appears once a Groq key is saved.
 
 ## Gemini backup
 
@@ -60,7 +55,7 @@ products, and people may review it.
 | `src/lib/summarize.js` | The prompt, and when to use Groq or Gemini |
 | `src/lib/groq.js`, `src/lib/gemini.js` | The calls to each service |
 | `src/lib/usage.js` | Counts what is left of the daily allowance |
-| `src/lib/note.js` | Note text, files and file names |
+| `src/lib/note.js` | Turns the AI's answer into note text |
 | `src/background.js` | Saves notes and is the only part that uses the API keys |
 | `src/content.js` | The panel over the video |
 | `src/notes.js` | Saved notes and settings page |

@@ -36,11 +36,10 @@ export function addUsage(record = {}, seen, now) {
   return next;
 }
 
-/** The figures to show. `limit` is null on paid plans, which have no known daily token limit. */
-export function usageNow(record, now) {
-  if (!record?.perMinute && !record?.perDay) return null; // nothing heard from Groq yet
+/** The figures to show. The free plan is assumed until Groq says otherwise; `limit` is null on paid plans. */
+export function usageNow(record = {}, now) {
   const used = recent(record.entries, now).reduce((sum, [, tokens]) => sum + tokens, 0);
-  const limit = record.perDay ?? (record.perMinute <= FREE.perMinute ? FREE.perDay : null);
+  const limit = record.perDay ?? ((record.perMinute ?? 0) <= FREE.perMinute ? FREE.perDay : null);
   let requestsLeft = null;
   if (record.requestsLeft !== undefined && record.requestsLimit) {
     const refilled = Math.floor((record.requestsLimit * (now - record.requestsAt)) / DAY);

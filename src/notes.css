@@ -23,7 +23,6 @@ nav { display: flex; gap: .5rem; }
 .items a:hover { background: var(--pale); }
 .items a[aria-current] { background: var(--pale); border-color: var(--yellow-deep); box-shadow: inset 5px 0 var(--yellow-deep), var(--shadow); }
 .items small { display: block; font-size: .8rem; font-weight: 500; color: var(--muted); }
-.check { display: flex; gap: .7rem; align-items: center; }
 .link { color: var(--accent); font-weight: 600; }
 .open .list { display: none; }
 .split:not(.open) .detail { display: none; }

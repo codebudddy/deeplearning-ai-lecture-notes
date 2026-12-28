@@ -6,7 +6,10 @@ const HOUR = 3600000;
 const free = { "x-ratelimit-limit-tokens": "8000", "x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "97" };
 const seen = (tokens, headers = free) => readUsage(new Headers(headers), { usage: { total_tokens: tokens } });
 
-test("nothing is shown before Groq has answered", () => assert.equal(usageNow(undefined, 0), null));
+test("shows the full free allowance before Groq has answered", () => {
+  const { left, limit, requestsLeft } = usageNow(undefined, 0);
+  assert.deepEqual([left, limit, requestsLeft], [200000, 200000, null]);
+});
 
 test("counts tokens for 24 hours, then forgets them", () => {
   let record = addUsage(undefined, seen(5000), 0);

@@ -93,13 +93,13 @@ function openPanel() {
     show(h("div", { class: "message", role: "status" }, h("div", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i")), h("h2", {}, text), h("p", {}, "You can keep watching. The notes save themselves when they are ready. Long lessons can take a few minutes on Groq's free plan.")));
   }
 
-  function showNote(note, warning) {
+  function showNote(note, notice) {
     show();
     current = noteView(note, {
       onSeek: (seconds) => { const video = document.querySelector("video"); if (video) video.currentTime = seconds; },
       actions: [confirmButton("Redo", "Replace this summary?", "redo", () => start())],
     });
-    current.say(warning ?? "Saved on this computer");
+    current.say(notice ?? "Saved on this computer");
     body.replaceChildren(current.root);
   }
 
@@ -116,8 +116,8 @@ function openPanel() {
   async function run(work) {
     const mine = ++turn;
     try {
-      const { note, warning } = await work(() => mine === turn);
-      if (mine === turn && note) showNote(note, warning);
+      const { note, notice } = await work(() => mine === turn);
+      if (mine === turn && note) showNote(note, notice);
     } catch (error) {
       if (mine === turn) showError(error);
     }

@@ -2,7 +2,7 @@
 // Uses a throwaway profile and download folder. Screenshots go to the folder given as the first argument.
 // Name checks after it to run only those.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
@@ -58,11 +58,12 @@ async function session(name, run) {
       await page.waitForSelector("dialog[open]", { timeout: 10000 }).catch(() => {});
       await until(() => page.evaluate(() => { const d = document.querySelector("dialog[open]"); d?.querySelector("button")?.click(); return !d; }), "sign-in box closes");
     };
-    await run({ browser, worker, page, id, downloads, open, click, text, inPanel, press: () => extension.triggerAction(page) });
+    const saved = () => worker.evaluate(async () => Object.entries(await chrome.storage.local.get(null)).filter(([k]) => k.startsWith("note:")).map(([, note]) => note));
+    await run({ saved, browser, worker, page, id, open, click, text, inPanel, press: () => extension.triggerAction(page) });
+    assert.deepEqual(readdirSync(downloads), [], "nothing is downloaded");
     console.log(`PASS ${name}`);
   } catch (error) {
     process.exitCode = 1;
-    console.log(JSON.stringify(await worker?.evaluate(async () => (await chrome.downloads.search({})).map((d) => [d.filename, d.state, d.error])).catch(() => null)));
     console.log(`FAIL ${name}\n${error.stack}`);
     for (const [i, p] of (await browser.pages()).entries()) await p.screenshot({ path: path.join(shots, `fail-${name}-${i}.png`) }).catch(() => {});
   } finally {
@@ -85,14 +86,14 @@ const simulateGroq = (worker) => worker.evaluate(() => {
       { time: "0:02", title: "Agentic is a spectrum", explanation: "Systems can be agentic to different degrees. <img src=x onerror=alert(1)>" },
       { time: "0:49", title: "Real uses", explanation: "Examples include customer support, research and legal documents." },
       { time: "59:00", title: "Past the end", explanation: "This time does not exist, so it must not be shown." }] });
-    await new Promise((r) => setTimeout(r, 600));
+    do await new Promise((r) => setTimeout(r, 600)); while (globalThis.hold);
     if (gemini) return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: answer }] } }], usageMetadata: { totalTokenCount: 4000 } });
     return Response.json({ usage: { total_tokens: 3500 }, choices: [{ finish_reason: "stop", message: { role: "assistant", content: answer } }] }, { headers: { "x-ratelimit-limit-tokens": "8000", "x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "96" } });
   };
 });
 
 await Promise.all([
-  session("module-course", async ({ browser, worker, page, id, downloads, open, click, text, inPanel, press }) => {
+  session("module-course", async ({ saved, browser, worker, page, id, open, click, text, inPanel, press }) => {
     await open(`${SITE}/agentic-ai/lesson/pu5xbv/welcome!`);
     await press();
     await until(async () => (await text()).includes("Add your Groq API key"), "asks for a key");
@@ -100,7 +101,11 @@ await Promise.all([
     assert.equal(await meter(), null);
     await saveKey(worker);
     await simulateGroq(worker);
+    // The strip is there as soon as there is a key, before Groq has ever answered.
+    await worker.evaluate(() => { globalThis.hold = true; });
     await click("Try again");
+    await until(async () => (await meter()) === "About 200,000 of 200,000 tokens left today", "allowance is shown before the first summary");
+    await worker.evaluate(() => { globalThis.hold = false; });
     await until(async () => (await text()).includes("Simulated overview"), "summary appears");
     await until(async () => (await meter()) === "About 196,500 of 200,000 tokens left today 96 requests left", "allowance is shown");
     await page.screenshot({ path: path.join(shots, "1-panel.png") });
@@ -120,9 +125,8 @@ await Promise.all([
     await click("0:49");
     assert.equal(await page.evaluate(() => Math.round(document.querySelector("video").currentTime)), 49);
 
-    const file = path.join(downloads, "Lecture Notes", "Agentic AI", "Module 1 - Introduction to Agentic Workflows", "Welcome!.md");
-    await until(() => existsSync(file), "file is written");
-    assert.match(readFileSync(file, "utf8"), /^# Welcome!\n\n- Course: Agentic AI\n- Chapter: Module 1/);
+    const [note] = await saved();
+    assert.deepEqual([note.course, note.chapter, note.topic], ["Agentic AI", "Module 1: Introduction to Agentic Workflows", "Welcome!"]);
 
     // Editing: spaces typed here must not reach the page's player.
     await click("Edit");
@@ -132,7 +136,7 @@ await Promise.all([
     assert.equal(await page.evaluate(() => window.leaked), 0);
     await page.screenshot({ path: path.join(shots, "2-edit.png") });
     await click("Done");
-    await until(() => readFileSync(file, "utf8").includes("My own words. Simulated"), "edit reaches the file");
+    await until(async () => (await saved())[0].summary.includes("My own words. Simulated"), "edit is saved");
 
     // Dragging by the title bar.
     const before = await page.evaluate(() => document.getElementById("lecture-notes-panel").getBoundingClientRect().toJSON());
@@ -160,7 +164,7 @@ await Promise.all([
     await until(async () => (await text()).includes("no notes yet"), "follows to the next lesson", 20000);
     assert.match(await text(), /What is agentic AI\?/);
     assert.equal(await worker.evaluate(() => globalThis.sent.length), 1);
-    await until(() => readFileSync(file, "utf8").includes("last edit"), "edit kept when moving on");
+    await until(async () => (await saved())[0].summary.includes("last edit"), "edit kept when moving on");
     // This lesson is locked for signed-out visitors: no video, so a clear message and no request.
     await click("Summarize this lesson");
     await until(async () => (await text()).includes("no video captions"), "explains a page without captions", 20000);
@@ -211,7 +215,7 @@ await Promise.all([
     assert.deepEqual(problems, []);
   }),
 
-  session("short-course", async ({ worker, downloads, open, text, press }) => {
+  session("short-course", async ({ saved, worker, open, text, press }) => {
     await saveKey(worker, { model: "openai/gpt-oss-20b" });
     await simulateGroq(worker);
     await open(`${SITE}/chatgpt-prompt-eng/lesson/dfbds/introduction`);
@@ -220,7 +224,7 @@ await Promise.all([
     const [{ body }] = await worker.evaluate(() => globalThis.sent);
     assert.match(body.messages[1].content, /^Course: ChatGPT Prompt Engineering for Developers\nTopic: Introduction\n/);
     assert.equal(body.model, "openai/gpt-oss-20b");
-    await until(() => existsSync(path.join(downloads, "Lecture Notes", "ChatGPT Prompt Engineering for Developers", "Introduction.md")), "file without a chapter folder");
+    assert.equal((await saved())[0].chapter, "");
   }),
 
   // Goes through the Settings page as a person would. Groq's key check is real for the bad key, simulated for the good one.

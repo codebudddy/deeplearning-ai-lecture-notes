@@ -101,7 +101,7 @@ export function usageMeter() {
 }
 
 /**
- * One note, for reading and editing. Typing is saved as you go; finishing also updates the file.
+ * One note, for reading and editing. Typing is saved as you go.
  * `actions` are extra buttons. Call `finish()` before showing something else.
  */
 export function noteView(note, { onSeek, onChange = () => {}, actions = [] } = {}) {
@@ -115,16 +115,16 @@ export function noteView(note, { onSeek, onChange = () => {}, actions = [] } = {
 
   const say = (text) => { status.textContent = text; };
 
-  function save(done) {
+  function save() {
     clearTimeout(timer);
     timer = null;
     const changes = Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, k === "summary" ? el.value : el.value.trim()]));
     changes.topic ||= note.topic;
     changes.course ||= note.course;
     queue = queue.then(async () => {
-      const reply = await send({ type: "update", key: note.key, changes, done });
+      const reply = await send({ type: "update", key: note.key, changes });
       note = reply.note;
-      say(reply.warning ?? "Saved");
+      say("Saved");
       onChange(note);
     }).catch((error) => { dirty = true; say(`Not saved. ${error.message}`); throw error; });
     // Later saves must still run after one fails.
@@ -137,14 +137,14 @@ export function noteView(note, { onSeek, onChange = () => {}, actions = [] } = {
     dirty = true;
     say("Saving…");
     clearTimeout(timer);
-    timer = setTimeout(() => save(false).catch(() => {}), 600);
+    timer = setTimeout(() => save().catch(() => {}), 600);
   }
 
   async function finish() {
     if (!editing) return true;
     if (dirty) {
       dirty = false;
-      try { await save(true); } catch { return false; }
+      try { await save(); } catch { return false; }
     }
     editing = false;
     read();
