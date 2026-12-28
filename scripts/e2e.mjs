@@ -97,17 +97,17 @@ await Promise.all([
     await open(`${SITE}/agentic-ai/lesson/pu5xbv/welcome!`);
     await press();
     await until(async () => (await text()).includes("Add your Groq API key"), "asks for a key");
-    const meter = () => inPanel((r) => { const m = r.querySelector(".meter"); return m.hidden ? null : m.innerText.replace(/\s+/g, " "); });
-    assert.equal(await meter(), null);
+    const rings = () => inPanel((r) => [...r.querySelectorAll(".ring")].filter((x) => !x.hidden).map((x) => `${x.innerText} ${x.querySelector(".left").getAttribute("stroke-dasharray")} | ${x.title}`).join(";"));
+    assert.equal(await rings(), "");
     await saveKey(worker);
     await simulateGroq(worker);
-    // The strip is there as soon as there is a key, before Groq has ever answered.
+    // The ring is there as soon as there is a key, before Groq has ever answered.
     await worker.evaluate(() => { globalThis.hold = true; });
     await click("Try again");
-    await until(async () => (await meter()) === "About 200,000 of 200,000 tokens left today", "allowance is shown before the first summary");
+    await until(async () => (await rings()).startsWith("Groq 100 100 | Groq: 100% left today\nAbout 200,000 of 200,000 tokens left"), "allowance is shown before the first summary");
     await worker.evaluate(() => { globalThis.hold = false; });
     await until(async () => (await text()).includes("Simulated overview"), "summary appears");
-    await until(async () => (await meter()) === "About 196,500 of 200,000 tokens left today 96 requests left", "allowance is shown");
+    await until(async () => /^Groq 96 100 \| Groq: 96% left today\nAbout 196,500 of 200,000 tokens left\n96 of 100 requests left/.test(await rings()), "allowance is shown");
     await page.screenshot({ path: path.join(shots, "1-panel.png") });
 
     const sent = await worker.evaluate(() => globalThis.sent);
@@ -193,7 +193,7 @@ await Promise.all([
     assert.deepEqual(await notes.evaluate(async () => { await document.fonts.ready; const c = getComputedStyle(document.body); return [c.fontSize, c.fontFamily.includes("Montserrat"), [...document.fonts].some((f) => f.family.includes("Montserrat") && f.status === "loaded")]; }), ["16px", true, true]);
     await notes.click(".items a");
     await notes.waitForSelector(".detail .note");
-    await until(() => notes.evaluate(() => document.querySelector(".meter").innerText.includes("196,500")), "allowance on the notes page");
+    await until(() => notes.evaluate(() => document.querySelector(".ring").title.includes("196,500")), "allowance on the notes page");
     await new Promise((r) => setTimeout(r, 700));
     await notes.screenshot({ path: path.join(shots, "3-notes.png") });
     const press2 = (label) => notes.evaluate((l) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === l).click(), label);
@@ -271,7 +271,7 @@ await Promise.all([
     await press();
     await until(async () => (await text()).includes("Written by Gemini, because this lecture is too long"), "says Gemini wrote it");
     assert.deepEqual(await worker.evaluate(() => globalThis.sent.map((r) => new URL(r.url).host)), ["api.groq.com", "generativelanguage.googleapis.com"]);
-    await until(() => inPanel((r) => r.querySelector(".meter").innerText.includes("Gemini backup on, used 1×")), "strip shows the backup");
+    await until(() => inPanel((r) => r.querySelectorAll(".ring")[1].title.includes("499 of 500 requests")), "Gemini ring counts the backup");
     await inPanel((r) => { const b = r.querySelector(".body"); b.scrollTop = b.scrollHeight; });
     await page.screenshot({ path: path.join(shots, "8-gemini.png") });
   }),

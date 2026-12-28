@@ -1,5 +1,5 @@
 import { lessonKey, readDetails, readTranscript } from "./lib/lesson.js";
-import { confirmButton, h, icon, noteView, send, usageMeter } from "./lib/ui.js";
+import { confirmButton, h, icon, noteView, send, usageRings } from "./lib/ui.js";
 import sharedCss from "./shared.css";
 import panelCss from "./content.css";
 import montserrat from "@fontsource-variable/montserrat/files/montserrat-latin-wght-normal.woff2";
@@ -17,15 +17,16 @@ function openPanel() {
   const cleanup = new AbortController();
   const { signal } = cleanup;
   const body = h("div", { class: "body" });
+  const rings = usageRings();
   const bar = h("div", { class: "bar" },
     h("strong", {}, "Lecture notes"),
+    rings.root,
     h("button", { class: "round", type: "button", title: "All saved notes", "aria-label": "All saved notes", onclick: () => send({ type: "open" }) }, icon("notes")),
     h("button", { class: "round", type: "button", title: "Close", "aria-label": "Close", onclick: () => close() }, icon("close")));
-  const meter = usageMeter();
   const grip = h("div", { class: "grip" });
   const host = h("div", { id: HOST_ID, popover: "manual", role: "dialog", "aria-label": "Lecture notes" });
   const shadow = host.attachShadow({ mode: "open" });
-  shadow.append(h("style", {}, sharedCss, panelCss), h("div", { class: "panel" }, bar, meter.root, body, grip));
+  shadow.append(h("style", {}, sharedCss, panelCss), h("div", { class: "panel" }, bar, body, grip));
 
   let current = null; // the note on screen
   let key = null;     // the lesson the panel belongs to
@@ -86,7 +87,7 @@ function openPanel() {
   }
 
   // ---- What the panel shows ----
-  const show = (...content) => { current = null; waitingForKey = false; meter.refresh(); body.replaceChildren(...content); body.scrollTop = 0; };
+  const show = (...content) => { current = null; waitingForKey = false; rings.refresh(); body.replaceChildren(...content); body.scrollTop = 0; };
   const message = (title, text, ...buttons) => show(h("div", { class: "message" }, h("h2", {}, title), h("p", {}, text), h("div", { class: "actions" }, buttons)));
 
   function showBusy(text) {

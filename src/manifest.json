@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Lecture Notes for DeepLearning.AI",
   "short_name": "Lecture Notes",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Summarizes the lesson you are watching and saves editable notes on your computer.",
   "minimum_chrome_version": "120",
   "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage"],

@@ -32,12 +32,17 @@ the separate files that versions before 0.5 saved, and never replaces a note you
   parts, waiting between them, so it can take a few minutes. A `.env` file is not used: Chrome extensions cannot read one.
 - Lessons without a video, or locked until you sign in, have no captions to summarize.
 
-## The "left today" strip
+## The rings
 
-Groq says how many requests are left each day, but not how many tokens. The token figure is therefore counted by
-the extension over the last 24 hours, against the free plan's 200,000 a day for each model. It is an estimate: other
-apps using the same Groq account are not counted. If Groq reports the real figure, the strip switches to it. Paid
-plans show tokens used instead. The strip appears once a Groq key is saved.
+Each ring's border shows how much of that provider's free daily allowance is left, and turns red below 15%. Hover
+over one for the figures. A ring appears once that provider's key is saved.
+
+- **Groq** follows tokens or requests, whichever is lower. Groq reports requests left but not tokens left, so tokens
+  are counted by the extension over the last 24 hours, against the free plan's 200,000 a day for each model.
+- **Gem** (Gemini) counts requests since midnight Pacific time, against 500 a day. Google does not report what is left,
+  so 500 is an estimate; [AI Studio](https://aistudio.google.com/rate-limit) shows your real limit.
+
+Other apps using the same accounts are not counted.
 
 ## Gemini backup
 

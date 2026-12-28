@@ -1,6 +1,6 @@
 import { lessonKey } from "./lib/lesson.js";
 import { summaryToText } from "./lib/note.js";
-import { addUsage, answersToday, usageNow } from "./lib/usage.js";
+import { addUsage, geminiNow, usageNow } from "./lib/usage.js";
 import { DEFAULT_MODEL, MODELS } from "./lib/groq.js";
 import { UserError } from "./lib/shared.js";
 import { summarize } from "./lib/summarize.js";
@@ -85,7 +85,7 @@ const handlers = {
     await counting;
     const { usage = {} } = await chrome.storage.local.get("usage");
     const { groqKey, model, geminiKey } = await getSettings();
-    return { usage: groqKey ? usageNow(usage[model], Date.now()) : null, backup: geminiKey ? answersToday(usage.gemini, Date.now()) : null };
+    return { groq: groqKey ? usageNow(usage[model], Date.now()) : null, gemini: geminiKey ? geminiNow(usage.gemini, Date.now()) : null };
   },
   delete: async ({ key }) => { await chrome.storage.local.remove(PREFIX + key); return {}; },
   open: async ({ hash }) => { await openNotes(hash); return {}; },

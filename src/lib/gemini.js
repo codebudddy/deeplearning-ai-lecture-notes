@@ -56,6 +56,7 @@ export async function askGemini({ apiKey, system, content, schema, onUsage }) {
       const daily = details.some((d) => d.violations?.some((v) => /PerDay/i.test(v.quotaId)));
       const wait = parseFloat(details.find((d) => d.retryDelay)?.retryDelay) || 20;
       if (!daily && wait <= 90 && attempt < 4) { await sleep(wait + 1); continue; }
+      if (daily) onUsage({ empty: true });
       throw new UserError("Your free Gemini allowance is used up for now. It resets at midnight Pacific time.", "limit");
     }
     if (status >= 500 && attempt < 4) { await sleep(attempt * 2); continue; }

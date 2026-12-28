@@ -21,8 +21,16 @@ export function readUsage(headers, reply) {
   };
 }
 
-/** How many answers were counted in the last 24 hours. */
-export const answersToday = (record, now) => recent(record?.entries, now).length;
+// Google does not report what is left. This is the free daily limit seen by others for Gemini 3.5 Flash-Lite;
+// Google shows the real one for an account at aistudio.google.com/rate-limit. It resets at midnight Pacific time.
+const GEMINI_PER_DAY = 500;
+const pacificDay = (time) => new Date(time).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+
+export function geminiNow(record, now) {
+  const today = (time) => time !== undefined && pacificDay(time) === pacificDay(now);
+  const used = (record?.entries ?? []).filter(([time]) => today(time)).length;
+  return { limit: GEMINI_PER_DAY, left: today(record?.emptyAt) ? 0 : Math.max(0, GEMINI_PER_DAY - used) };
+}
 
 /** Adds one answer to a model's record. */
 export function addUsage(record = {}, seen, now) {
@@ -31,6 +39,7 @@ export function addUsage(record = {}, seen, now) {
     next.perDay = seen.daily.limit;
     next.entries = [[now, seen.daily.used]];
   } else if (seen.tokens > 0) next.entries.push([now, seen.tokens]);
+  if (seen.empty) next.emptyAt = now;
   if (seen.perMinute) next.perMinute = seen.perMinute;
   if (seen.requestsLeft !== undefined) Object.assign(next, { requestsLeft: seen.requestsLeft, requestsLimit: seen.requestsLimit, requestsAt: now });
   return next;

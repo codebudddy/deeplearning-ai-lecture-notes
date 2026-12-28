@@ -3,16 +3,16 @@ import { checkGeminiKey } from "./lib/gemini.js";
 import { checkGroqKey, DEFAULT_MODEL, MODELS } from "./lib/groq.js";
 import { backupToNotes, notesToBackup } from "./lib/note.js";
 import { cleanKey } from "./lib/shared.js";
-import { confirmButton, h, icon, noteView, send, usageMeter } from "./lib/ui.js";
+import { confirmButton, h, icon, noteView, send, usageRings } from "./lib/ui.js";
 
 const main = document.getElementById("main");
 let current = null;
 let query = "";
 
-const meter = usageMeter();
-document.getElementById("usage").append(meter.root);
-meter.refresh();
-chrome.storage.onChanged.addListener((changes) => { if (changes.usage || changes.settings) meter.refresh(); });
+const rings = usageRings();
+document.getElementById("usage").append(rings.root);
+rings.refresh();
+chrome.storage.onChanged.addListener((changes) => { if (changes.usage || changes.settings) rings.refresh(); });
 
 async function loadNotes() {
   const all = await chrome.storage.local.get(null);

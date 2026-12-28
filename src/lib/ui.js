@@ -74,30 +74,52 @@ export async function send(message) {
   return reply;
 }
 
-/** A thin strip showing what is left of today's Groq allowance. Call `refresh()` after anything that uses it. */
-export function usageMeter() {
-  const words = h("span");
-  const requests = h("span");
-  const backup = h("span");
-  const fill = h("i");
-  const root = h("div", { class: "meter", hidden: true }, h("p", {}, words, requests, backup), h("div", { class: "track", "aria-hidden": "true" }, fill));
-  const count = (n) => n.toLocaleString();
+const count = (n) => n.toLocaleString();
 
-  async function refresh() {
-    const { usage, backup: backupUses } = await send({ type: "usage" }).catch(() => ({}));
-    root.hidden = !usage;
-    if (!usage) return;
-    const { used, limit, left, requestsLeft, requestsLimit } = usage;
-    const shares = [limit && left / limit, requestsLimit && requestsLeft / requestsLimit].filter((n) => typeof n === "number");
-    const share = Math.min(1, ...shares); // whichever runs out first
-    words.textContent = limit === null ? `${count(used)} tokens used in 24 hours` : `About ${count(left)} of ${count(limit)} tokens left today`;
-    requests.textContent = requestsLeft === null ? "" : `${count(requestsLeft)} requests left`;
-    backup.textContent = backupUses == null ? "" : `Gemini backup on${backupUses ? `, used ${count(backupUses)}×` : ""}`;
-    fill.style.width = `${share * 100}%`;
+/** A small circle whose border shows how much of a daily allowance is left, with the provider's name inside. */
+function ring(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 40 40");
+  svg.setAttribute("aria-hidden", "true");
+  const [, fill] = ["track", "left"].map((part) => {
+    const circle = document.createElementNS(ns, "circle");
+    for (const [key, value] of Object.entries({ class: part, cx: 20, cy: 20, r: 17.5, pathLength: 100 })) circle.setAttribute(key, value);
+    svg.append(circle);
+    return circle;
+  });
+  const root = h("span", { class: "ring", role: "img", hidden: true }, svg, h("b", {}, name));
+  return { root, set(share, details) {
+    const percent = Math.round(share * 100);
+    fill.setAttribute("stroke-dasharray", `${share * 100} 100`);
     root.classList.toggle("low", share < 0.15);
-    root.title = "Counts what this extension used in the last 24 hours. Your allowance refills gradually, not at midnight. Other apps using the same Groq account are not counted.";
+    root.title = details.replace("%", `${percent}%`);
+    root.setAttribute("aria-label", root.title);
+    root.hidden = false;
+  } };
+}
+
+/** What is left today, one ring for each provider that has a key. Call `refresh()` after anything that uses it. */
+export function usageRings() {
+  const groq = ring("Groq");
+  const gemini = ring("Gem");
+  async function refresh() {
+    const now = await send({ type: "usage" }).catch(() => ({}));
+    groq.root.hidden = !now.groq;
+    gemini.root.hidden = !now.gemini;
+    if (now.groq) {
+      const { used, limit, left, requestsLeft, requestsLimit } = now.groq;
+      const shares = [limit && left / limit, requestsLimit && requestsLeft / requestsLimit].filter((n) => typeof n === "number");
+      const requests = requestsLeft === null ? "" : `\n${count(requestsLeft)} of ${count(requestsLimit)} requests left`;
+      const tokens = limit === null ? `${count(used)} tokens used in 24 hours` : `About ${count(left)} of ${count(limit)} tokens left`;
+      groq.set(Math.min(1, ...shares), `Groq: % left today\n${tokens}${requests}\nRefills gradually. Counts only what this extension used.`); // the ring follows whichever runs out first
+    }
+    if (now.gemini) {
+      const { left, limit } = now.gemini;
+      gemini.set(left / limit, `Gemini backup: about % left today\nAbout ${count(left)} of ${count(limit)} requests left\nResets at midnight Pacific time. Google limits requests, not daily tokens.`);
+    }
   }
-  return { root, refresh };
+  return { root: h("span", { class: "rings" }, groq.root, gemini.root), refresh };
 }
 
 /**

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addUsage, readUsage, usageNow } from "../src/lib/usage.js";
+import { addUsage, geminiNow, readUsage, usageNow } from "../src/lib/usage.js";
 
 const HOUR = 3600000;
 const free = { "x-ratelimit-limit-tokens": "8000", "x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "97" };
@@ -39,4 +39,14 @@ test("cached text is not counted; paid plans have no daily limit", () => {
   assert.equal(readUsage(new Headers(), { usage: { total_tokens: 900, prompt_tokens_details: { cached_tokens: 400 } } }).tokens, 500);
   const paid = usageNow(addUsage(undefined, seen(700, { "x-ratelimit-limit-tokens": "250000" }), 0), 0);
   assert.deepEqual([paid.used, paid.limit, paid.left], [700, null, null]);
+});
+
+test("Gemini counts requests and starts again at midnight Pacific", () => {
+  const evening = Date.parse("2026-12-28T07:30:00Z"); // 23:30 in California
+  const record = addUsage(addUsage(undefined, { tokens: 9 }, evening), { tokens: 9 }, evening);
+  assert.deepEqual(geminiNow(record, evening), { limit: 500, left: 498 });
+  assert.equal(geminiNow(record, evening + HOUR).left, 500);
+  assert.equal(geminiNow(undefined, evening).left, 500);
+  const empty = addUsage(record, { empty: true }, evening);
+  assert.deepEqual([geminiNow(empty, evening).left, geminiNow(empty, evening + HOUR).left], [0, 500]);
 });
