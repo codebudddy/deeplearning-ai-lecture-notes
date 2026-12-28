@@ -15,8 +15,11 @@ After changing the code, run `npm run build` again and press the reload arrow on
 
 ## Where notes are kept
 
-Only in the extension's own storage, shown on the **Notes** page. Nothing is downloaded. Removing the extension
-deletes the notes, so use **Copy** to keep one elsewhere.
+Only in the extension's own storage, shown on the **Notes** page. Nothing is downloaded by itself. **Removing the
+extension deletes them.** To update it, press the reload arrow on `chrome://extensions`, which keeps everything.
+
+In Settings, **Back up notes** saves them all to one file and **Restore notes** reads it back. Restoring also reads
+the separate files that versions before 0.5 saved, and never replaces a note you already have.
 ## Good to know
 
 - The lesson's captions, course, chapter and topic are sent to Groq to write the summary, or to Google when
@@ -55,7 +58,7 @@ products, and people may review it.
 | `src/lib/summarize.js` | The prompt, and when to use Groq or Gemini |
 | `src/lib/groq.js`, `src/lib/gemini.js` | The calls to each service |
 | `src/lib/usage.js` | Counts what is left of the daily allowance |
-| `src/lib/note.js` | Turns the AI's answer into note text |
+| `src/lib/note.js` | Turns the AI's answer into note text, and reads and writes backups |
 | `src/background.js` | Saves notes and is the only part that uses the API keys |
 | `src/content.js` | The panel over the video |
 | `src/notes.js` | Saved notes and settings page |

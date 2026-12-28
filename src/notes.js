@@ -1,6 +1,7 @@
 import "./notes.css";
 import { checkGeminiKey } from "./lib/gemini.js";
 import { checkGroqKey, DEFAULT_MODEL, MODELS } from "./lib/groq.js";
+import { backupToNotes, notesToBackup } from "./lib/note.js";
 import { cleanKey } from "./lib/shared.js";
 import { confirmButton, h, icon, noteView, send, usageMeter } from "./lib/ui.js";
 
@@ -17,6 +18,36 @@ async function loadNotes() {
   const all = await chrome.storage.local.get(null);
   return Object.entries(all).filter(([k]) => k.startsWith("note:")).map(([, note]) => note)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** Asks for backup files and adds their notes. A note that is already here is never replaced. */
+function restoreButton(say, className) {
+  const picker = h("input", { type: "file", accept: ".md", multiple: true, hidden: true, onchange: async () => {
+    try {
+      const files = [...picker.files];
+      const found = (await Promise.all(files.map(async (f) => backupToNotes(await f.text(), f.lastModified)))).flat();
+      const have = new Set((await loadNotes()).map((n) => n.key));
+      const added = Object.fromEntries(found.filter((n) => !have.has(n.key)).map((n) => [`note:${n.key}`, n]));
+      await chrome.storage.local.set(added);
+      const count = Object.keys(added).length;
+      if (!found.length) say("No lecture notes were found in the files you chose.");
+      else say(`${count} ${count === 1 ? "note" : "notes"} restored.${found.length > count ? " Notes you already had were left as they are." : ""}`);
+    } catch (error) {
+      console.error(error);
+      say("The notes could not be restored. Please try again.");
+    }
+    picker.value = "";
+  } });
+  return [picker, h("button", { class: className, type: "button", onclick: () => picker.click() }, icon("redo"), "Restore notes")];
+}
+
+async function backUp(say) {
+  const notes = await loadNotes();
+  if (!notes.length) return say("There are no notes to back up yet.");
+  const url = URL.createObjectURL(new Blob([notesToBackup(notes)], { type: "text/markdown" }));
+  h("a", { href: url, download: `lecture-notes-backup-${new Date().toISOString().slice(0, 10)}.md` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  say(`${notes.length} ${notes.length === 1 ? "note" : "notes"} saved to your Downloads folder.`);
 }
 
 function groupBy(items, pick) {
@@ -46,10 +77,12 @@ function listItems(notes, selected) {
 async function showNotes(selected) {
   const notes = await loadNotes();
   if (!notes.length) {
+    const status = h("p", { class: "status", role: "status" });
+    const restore = restoreButton((text) => { status.textContent = text; if (/^[1-9]/.test(text)) showNotes(); }, "quiet");
     main.replaceChildren(h("section", { class: "card empty narrow" },
       h("h2", {}, "No notes yet"),
       h("p", {}, "Open a video lesson on DeepLearning.AI and click the Lecture Notes button in Chrome's toolbar. The summary is saved here."),
-      h("a", { class: "button", href: "https://www.deeplearning.ai/courses", target: "_blank", rel: "noopener" }, "Browse courses")));
+      h("div", { class: "actions" }, h("a", { class: "button", href: "https://www.deeplearning.ai/courses", target: "_blank", rel: "noopener" }, "Browse courses"), restore), status));
     return;
   }
   const items = h("div", {}, listItems(notes, selected));
@@ -88,6 +121,8 @@ async function showSettings() {
   const model = h("select", {}, Object.entries(MODELS).map(([id, name]) => h("option", { value: id }, name)));
   model.value = MODELS[settings.model] ? settings.model : DEFAULT_MODEL;
   const status = h("p", { class: "status", role: "status" });
+  const backupStatus = h("p", { class: "status", role: "status" });
+  const say = (text) => { backupStatus.textContent = text; };
   main.replaceChildren(h("form", { class: "card narrow", onsubmit: async (event) => {
     event.preventDefault();
     const groqKey = key.value = cleanKey(key.value);
@@ -113,7 +148,12 @@ async function showSettings() {
       ". On Google's free tier, captions may be used to improve its products and may be read by reviewers."),
     h("label", {}, "Groq model", model),
     h("button", {}, icon("check"), "Save settings"),
-    status));
+    status),
+  h("section", { class: "card narrow" },
+    h("h2", {}, "Your notes"),
+    h("p", { class: "hint" }, "Removing the extension deletes its notes. Back them up first, then restore them from that file. To update the extension, use the reload arrow instead, which keeps everything."),
+    h("div", { class: "actions" }, h("button", { type: "button", onclick: () => backUp(say) }, icon("copy"), "Back up notes"), restoreButton(say, "quiet")),
+    backupStatus));
 }
 
 let shown = null;
